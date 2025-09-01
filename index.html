@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>クリエイティブ・サウンド・キャンバス</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 2rem 0;
+            background-color: #f4f7f6;
+            color: #333;
+        }
+
+        .prompt-container {
+            text-align: center;
+            background-color: #fff;
+            padding: 1.5rem 2rem;
+            border-radius: 15px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+            width: 90%;
+            max-width: 600px;
+            margin-bottom: 2rem;
+        }
+
+        .prompt-container h1 {
+            font-size: 1.5rem;
+            color: #2c3e50;
+            margin: 0 0 0.5rem 0;
+        }
+
+        #prompt-display {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #3498db;
+            min-height: 50px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 0.5rem;
+            border: 2px dashed #e0e0e0;
+            border-radius: 10px;
+            margin-bottom: 1rem;
+        }
+
+        #new-prompt-button {
+            font-family: 'Noto Sans JP', sans-serif;
+            font-size: 0.9rem;
+            font-weight: 700;
+            padding: 0.6rem 1.2rem;
+            border: none;
+            border-radius: 8px;
+            background-color: #3498db;
+            color: white;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+
+        #new-prompt-button:hover {
+            background-color: #2980b9;
+        }
+
+        #controls {
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        label {
+            font-size: 1rem;
+        }
+
+        #colorPicker {
+            width: 40px;
+            height: 40px;
+            border: none;
+            background-color: transparent;
+            cursor: pointer;
+        }
+
+        #mainCanvas {
+            border: 2px solid #ccc;
+            background-color: #fff;
+            cursor: crosshair;
+            touch-action: none;
+            border-radius: 10px;
+        }
+
+        #eraser-button {
+            font-family: 'Noto Sans JP', sans-serif;
+            font-size: 0.9rem;
+            padding: 0.5rem 1rem;
+            border: 2px solid #bdc3c7;
+            border-radius: 8px;
+            background-color: #fff;
+            color: #333;
+            cursor: pointer;
+        }
+
+        #colorPicker.active, #eraser-button.active {
+            border: 2px solid #3498db;
+            box-shadow: 0 0 5px rgba(52, 152, 219, 0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="prompt-container">
+        <h1>今日のお題</h1>
+        <div id="prompt-display"></div>
+        <button id="new-prompt-button">新しいお題を見る</button>
+    </div>
+
+    <div id="controls">
+        <label for="colorPicker">色:</label>
+        <input type="color" id="colorPicker" value="#ff0000" title="カラーピッカー">
+        <button id="eraser-button" title="消しゴム">消しゴム</button>
+        <label for="pen-size-slider">太さ:</label>
+        <input type="range" id="pen-size-slider" min="1" max="50" value="10">
+        <label for="volumeSlider">音量:</label>
+        <input type="range" id="volumeSlider" min="0" max="1" step="0.1" value="0.4">
+    </div>
+
+    <canvas id="mainCanvas" width="600" height="400"></canvas>
+
+    <script>
+        // --- DOM Elements ---
+        const promptDisplay = document.getElementById('prompt-display');
+        const newPromptButton = document.getElementById('new-prompt-button');
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const colorPicker = document.getElementById('colorPicker');
+        const volumeSlider = document.getElementById('volumeSlider');
+        const penSizeSlider = document.getElementById('pen-size-slider');
+        const eraserButton = document.getElementById('eraser-button');
+
+        // --- Prompt Logic ---
+        const prompts = [
+            '丸いものを描こう',
+            '赤と青だけで表現しよう',
+            'あなたの夢に出てきた風景',
+            '架空の生き物',
+            'コップの中の世界',
+            '喜びを形で表すと？',
+            '10年後の自分',
+            '線を使わずに、色の面だけで描いてみよう',
+            'お気に入りの音楽を絵にしてみる',
+            '逆さまの顔',
+            '「静寂」をテーマに描く',
+            '一番古い記憶',
+            '空飛ぶ乗り物',
+            '透明なもの',
+            'ぐちゃぐちゃの線から形を見つける',
+            '怒りを色と形で表現する',
+            '心地よい場所',
+            'ロボットのペット',
+            '未来の食べ物',
+            '自分だけの秘密基地'
+        ];
+
+        function showPrompt(index) {
+            promptDisplay.textContent = prompts[index];
+        }
+
+        function showRandomPrompt() {
+            const randomIndex = Math.floor(Math.random() * prompts.length);
+            showPrompt(randomIndex);
+        }
+
+        function showDailyPrompt() {
+            const dayOfMonth = new Date().getDate();
+            const dailyIndex = (dayOfMonth - 1) % prompts.length;
+            showPrompt(dailyIndex);
+        }
+
+        // --- Drawing and Audio Logic ---
+        let isDrawing = false;
+        let isErasing = false;
+        let audioCtx;
+        let oscillator;
+        let gainNode;
+        let isAudioInitialized = false;
+
+        function initAudio() {
+            if (isAudioInitialized) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            oscillator = audioCtx.createOscillator();
+            gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start();
+            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+            isAudioInitialized = true;
+        }
+
+        function startDrawing(e) {
+            initAudio();
+            isDrawing = true;
+            draw(e);
+        }
+
+        function stopDrawing() {
+            isDrawing = false;
+            ctx.beginPath();
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            ctx.lineWidth = penSizeSlider.value;
+            ctx.lineCap = 'round';
+
+            if (isErasing) {
+                ctx.globalCompositeOperation = 'destination-out';
+            } else {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.strokeStyle = colorPicker.value;
+            }
+
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        }
+
+        function playSoundFromColor(e) {
+            if (!isAudioInitialized) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const pixel = ctx.getImageData(x, y, 1, 1).data;
+            const [r, g, b, a] = pixel;
+
+            if (a > 0) {
+                const [h, s, l] = rgbToHsl(r, g, b);
+                const frequency = h * 2 + 220;
+                let waveType = 'sine';
+                if (s > 0.7) waveType = 'sawtooth';
+                else if (s > 0.3) waveType = 'square';
+                const volume = l * volumeSlider.value;
+                oscillator.type = waveType;
+                oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+                gainNode.gain.setTargetAtTime(volume, audioCtx.currentTime, 0.01);
+            } else {
+                gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+            }
+        }
+
+        function stopSound() {
+            if(gainNode) {
+                gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+            }
+        }
+
+        function rgbToHsl(r, g, b) {
+            r /= 255; g /= 255; b /= 255;
+            let max = Math.max(r, g, b), min = Math.min(r, g, b);
+            let h, s, l = (max + min) / 2;
+            if (max == min) {
+                h = s = 0;
+            } else {
+                let d = max - min;
+                s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+                switch (max) {
+                    case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+                    case g: h = (b - r) / d + 2; break;
+                    case b: h = (r - g) / d + 4; break;
+                }
+                h /= 6;
+            }
+            return [h * 360, s, l];
+        }
+
+        function updateToolVisuals() {
+            if (isErasing) {
+                eraserButton.classList.add('active');
+                colorPicker.classList.remove('active');
+            } else {
+                eraserButton.classList.remove('active');
+                colorPicker.classList.add('active');
+            }
+        }
+
+        // --- Event Listeners ---
+        newPromptButton.addEventListener('click', showRandomPrompt);
+
+        eraserButton.addEventListener('click', () => {
+            isErasing = true;
+            updateToolVisuals();
+        });
+
+        colorPicker.addEventListener('input', () => {
+            isErasing = false;
+            updateToolVisuals();
+        });
+
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mouseup', stopDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseleave', stopDrawing);
+        canvas.addEventListener('mousemove', playSoundFromColor);
+        canvas.addEventListener('mouseleave', stopSound);
+        document.addEventListener('DOMContentLoaded', () => {
+            showDailyPrompt();
+            updateToolVisuals(); // Set initial active tool
+        });
+
+    </script>
+</body>
+</html>
